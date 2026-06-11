@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>DETEKTOR — gra: detekcja nieszczerości</title>
+<style>
+:root{
+  --paper:#F3EEDE;
+  --paper-deep:#EAE3CC;
+  --card:#FBF8EC;
+  --manila:#F0E2BF;
+  --grid:#DCD3B6;
+  --line:#C8BE9F;
+  --ink:#23304E;
+  --muted:#6E6F66;
+  --red:#C13A31;
+  --blue:#2A5CAA;
+  --green:#2E7D4E;
+  --gold:#A9772A;
+  --shadow:0 2px 0 rgba(35,48,78,.18), 0 10px 24px rgba(35,48,78,.10);
+  --mono:"Courier New", Courier, "Lucida Console", monospace;
+  --serif:Georgia, "Times New Roman", serif;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0; padding:0;}
+body{
+  font-family:var(--serif);
+  color:var(--ink);
+  background-color:var(--paper);
+  background-image:
+    linear-gradient(rgba(170,160,120,.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(170,160,120,.16) 1px, transparent 1px),
+    linear-gradient(rgba(170,160,120,.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(170,160,120,.07) 1px, transparent 1px);
+  background-size:48px 48px, 48px 48px, 12px 12px, 12px 12px;
+  min-height:100vh;
+}
+.wrap{max-width:560px; margin:0 auto; padding:0 14px 90px;}
+
+/* ── taśma poligrafu ─────────────────────────── */
+.tape{
+  position:sticky; top:0; z-index:40;
+  background:var(--card);
+  border-bottom:2px solid var(--ink);
+  box-shadow:0 4px 14px rgba(35,48,78,.12);
+}
+.tape-inner{max-width:560px; margin:0 auto; position:relative;}
+#poly{display:block; width:100%; height:74px;}
+.tape-label{
+  position:absolute; top:6px; left:10px;
+  font-family:var(--mono); font-size:10px; letter-spacing:.14em;
+  color:var(--muted); text-transform:uppercase;
+}
+.combo{
+  position:absolute; top:4px; right:10px;
+  font-family:var(--mono); font-weight:bold; font-size:13px;
+  color:var(--red); letter-spacing:.06em;
+  opacity:0; transform:scale(.8); transition:all .25s;
+}
+.combo.on{opacity:1; transform:scale(1);}
+.combo.big{animation:comboPulse .45s ease;}
+@keyframes comboPulse{0%{transform:scale(1.6) rotate(-4deg);}100%{transform:scale(1) rotate(0);}}
+
+/* ── nagłówek ─────────────────────────── */
+header.brand{padding:18px 2px 6px; text-align:center;}
+.brand h1{
+  margin:0; font-family:var(--mono); font-size:34px; letter-spacing:.32em;
+  text-indent:.32em; font-weight:bold;
+}
+.brand .sub{
+  font-family:var(--mono); font-size:11px; letter-spacing:.2em;
+  text-transform:uppercase; color:var(--muted); margin-top:4px;
+}
+.brand .rule{
+  display:flex; align-items:center; gap:8px; margin:10px 0 0;
+  font-family:var(--mono); font-size:10px; color:var(--muted); letter-spacing:.12em;
+}
+.brand .rule::before,.brand .rule::after{content:""; flex:1; border-top:1px dashed var(--line);}
+
+/* ── pasek rangi/XP ─────────────────────────── */
+.rankbox{
+  background:var(--card); border:2px solid var(--ink); border-radius:4px;
+  box-shadow:var(--shadow); padding:10px 12px; margin:14px 0 18px;
+}
+.rankrow{display:flex; justify-content:space-between; align-items:baseline; font-family:var(--mono);}
+.rankrow .rname{font-weight:bold; font-size:14px; letter-spacing:.06em; text-transform:uppercase;}
+.rankrow .rlvl{font-size:11px; color:var(--muted);}
+.xpbar{height:10px; border:1.5px solid var(--ink); border-radius:99px; margin-top:8px; background:var(--paper-deep); overflow:hidden;}
+.xpfill{height:100%; width:0%; background:repeating-linear-gradient(135deg, var(--blue) 0 6px, #3B6FC4 6px 12px); transition:width .5s cubic-bezier(.2,.8,.2,1);}
+.xpnums{font-family:var(--mono); font-size:10px; color:var(--muted); margin-top:5px; text-align:right; letter-spacing:.08em;}
+
+/* ── karty trybów (teczki) ─────────────────────────── */
+.modes{display:grid; gap:14px;}
+.mode{
+  position:relative; text-align:left; cursor:pointer;
+  background:var(--manila); border:2px solid var(--ink); border-radius:3px 8px 4px 4px;
+  padding:14px 14px 12px; box-shadow:var(--shadow);
+  font-family:var(--serif); color:var(--ink); width:100%;
+  transition:transform .12s ease, box-shadow .12s ease;
+}
+.mode::before{ /* zakładka teczki */
+  content:attr(data-tab);
+  position:absolute; top:-14px; left:12px;
+  background:var(--manila); border:2px solid var(--ink); border-bottom:none;
+  border-radius:4px 4px 0 0; padding:1px 10px;
+  font-family:var(--mono); font-size:10px; letter-spacing:.16em; font-weight:bold;
+}
+.mode:hover,.mode:focus-visible{transform:translateY(-2px); box-shadow:0 4px 0 rgba(35,48,78,.2), 0 14px 26px rgba(35,48,78,.14);}
+.mode:active{transform:translateY(1px);}
+.mode .mt{display:flex; align-items:center; gap:10px; font-family:var(--mono); font-weight:bold; font-size:17px; letter-spacing:.04em;}
+.mode .mt .ico{font-size:22px;}
+.mode .md{font-size:13.5px; color:#4A4A40; margin-top:5px; line-height:1.45;}
+.mode .best{
+  margin-top:8px; display:inline-block;
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.1em;
+  border:1.5px dashed var(--ink); padding:2px 8px; border-radius:3px; color:var(--ink);
+  background:rgba(255,255,255,.45);
+}
+.mode.locked{filter:grayscale(.5); opacity:.85;}
+.mode .stampmini{
+  position:absolute; right:10px; top:10px; transform:rotate(8deg);
+  font-family:var(--mono); font-size:10px; font-weight:bold; letter-spacing:.12em;
+  color:var(--green); border:2px solid var(--green); border-radius:3px; padding:1px 6px;
+  text-transform:uppercase;
+}
+
+/* ── ekrany ─────────────────────────── */
+.screen{display:none; animation:fadeUp .3s ease;}
+.screen.on{display:block;}
+@keyframes fadeUp{from{opacity:0; transform:translateY(8px);}to{opacity:1; transform:none;}}
+
+.topbar{display:flex; justify-content:space-between; align-items:center; margin:14px 0 8px; font-family:var(--mono);}
+.topbar .ttl{font-weight:bold; letter-spacing:.12em; font-size:13px; text-transform:uppercase;}
+.btn-ghost{
+  background:none; border:1.5px solid var(--ink); border-radius:3px; cursor:pointer;
+  font-family:var(--mono); font-size:11px; letter-spacing:.08em; padding:4px 10px; color:var(--ink);
+}
+.btn-ghost:hover{background:var(--ink); color:var(--card);}
+
+.progressline{height:8px; border:1.5px solid var(--ink); border-radius:99px; background:var(--paper-deep); overflow:hidden; margin:6px 0 14px;}
+.progressline > div{height:100%; background:var(--green); width:0%; transition:width .3s;}
+.progressline.timer > div{background:var(--red); transition:none;}
+
+.qcard{
+  background:var(--card); border:2px solid var(--ink); border-radius:4px;
+  box-shadow:var(--shadow); padding:16px; position:relative; overflow:hidden;
+}
+.qmeta{font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:var(--muted); text-transform:uppercase; margin-bottom:8px;}
+.qtext{font-size:17.5px; line-height:1.5; font-weight:bold;}
+.opts{display:grid; gap:10px; margin-top:16px;}
+.opt{
+  display:flex; gap:10px; align-items:flex-start; text-align:left; width:100%;
+  background:var(--paper); border:2px solid var(--ink); border-radius:4px;
+  padding:11px 12px; cursor:pointer; font-family:var(--serif); font-size:15px; color:var(--ink);
+  line-height:1.4; transition:transform .1s, background .15s;
+}
+.opt .key{
+  font-family:var(--mono); font-weight:bold; font-size:12px; flex:0 0 auto;
+  border:1.5px solid var(--ink); border-radius:3px; padding:1px 6px; margin-top:1px; background:var(--card);
+}
+.opt:hover:not(:disabled){transform:translateX(3px); background:#fff;}
+.opt:disabled{cursor:default;}
+.opt.good{background:#E4F2E6; border-color:var(--green); box-shadow:0 0 0 2px var(--green) inset;}
+.opt.good .key{border-color:var(--green); color:var(--green);}
+.opt.bad{background:#F8E4E2; border-color:var(--red); animation:shake .35s;}
+.opt.bad .key{border-color:var(--red); color:var(--red);}
+.opt.dim{opacity:.45;}
+@keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-6px);}50%{transform:translateX(5px);}75%{transform:translateX(-3px);}}
+
+.tfbtns{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px;}
+.tf{
+  font-family:var(--mono); font-weight:bold; font-size:18px; letter-spacing:.12em;
+  border:2.5px solid; border-radius:4px; padding:18px 8px; cursor:pointer;
+  background:var(--card); transition:transform .1s;
+}
+.tf:hover:not(:disabled){transform:translateY(-2px);}
+.tf:active{transform:translateY(1px);}
+.tf:disabled{cursor:default; opacity:.85;}
+.tf.t{color:var(--green); border-color:var(--green);}
+.tf.f{color:var(--red); border-color:var(--red);}
+.tf.picked-good{background:#E4F2E6;}
+.tf.picked-bad{background:#F8E4E2; animation:shake .35s;}
+
+.expl{
+  margin-top:14px; border-top:1.5px dashed var(--line); padding-top:12px;
+  font-size:14.5px; line-height:1.55; color:#3C4458; display:none;
+}
+.expl.on{display:block; animation:fadeUp .25s ease;}
+.expl .lbl{font-family:var(--mono); font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); display:block; margin-bottom:4px;}
+.nextrow{margin-top:14px; display:none;}
+.nextrow.on{display:block;}
+.btn-main{
+  width:100%; font-family:var(--mono); font-weight:bold; font-size:14px; letter-spacing:.14em;
+  text-transform:uppercase; background:var(--ink); color:var(--card); border:2px solid var(--ink);
+  border-radius:4px; padding:13px; cursor:pointer; box-shadow:var(--shadow);
+}
+.btn-main:hover{background:#31436B;}
+.btn-main:active{transform:translateY(1px);}
+.btn-main.green{background:var(--green); border-color:var(--green);}
+.btn-main.green:hover{background:#37935D;}
+
+/* pieczątka */
+.stamp{
+  position:absolute; top:8px; right:8px; z-index:5; pointer-events:none;
+  font-family:var(--mono); font-weight:bold; font-size:17px; letter-spacing:.14em; text-transform:uppercase;
+  border:3px solid currentColor; border-radius:4px; padding:4px 12px;
+  transform:rotate(-10deg) scale(2.2); opacity:0;
+  mix-blend-mode:multiply;
+}
+.stamp.show{animation:stampIn .32s cubic-bezier(.2,1.4,.4,1) forwards;}
+@keyframes stampIn{from{transform:rotate(-18deg) scale(2.2); opacity:0;}to{transform:rotate(-10deg) scale(1); opacity:.92;}}
+.stamp.ok{color:var(--green);}
+.stamp.bad{color:var(--red);}
+
+/* chip +XP */
+.xpchip{
+  position:fixed; z-index:80; font-family:var(--mono); font-weight:bold; font-size:15px;
+  color:var(--blue); pointer-events:none; animation:chipFly 1s ease forwards; text-shadow:0 1px 0 #fff;
+}
+@keyframes chipFly{from{opacity:1; transform:translateY(0);}to{opacity:0; transform:translateY(-46px);}}
+
+/* serce / wiarygodność (egzamin) */
+.lives{font-family:var(--mono); font-size:12px; letter-spacing:.2em; color:var(--red);}
+
+/* ── pary ─────────────────────────── */
+.pairswrap{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px;}
+.pcol{display:grid; gap:10px; align-content:start;}
+.pitem{
+  background:var(--card); border:2px solid var(--ink); border-radius:4px;
+  font-family:var(--serif); font-size:13.5px; line-height:1.35; padding:10px 9px;
+  cursor:pointer; min-height:54px; color:var(--ink); text-align:center;
+  display:flex; align-items:center; justify-content:center; transition:all .15s;
+}
+.pitem.sel{background:#E7EDF8; border-color:var(--blue); box-shadow:0 0 0 2px var(--blue) inset; transform:scale(1.02);}
+.pitem.done{background:#E4F2E6; border-color:var(--green); color:#27563B; cursor:default; opacity:.75;}
+.pitem.err{animation:shake .35s; background:#F8E4E2; border-color:var(--red);}
+.pitem.mono{font-family:var(--mono); font-weight:bold; font-size:12.5px;}
+
+/* ── wynik ─────────────────────────── */
+.bigstamp{
+  display:inline-block; font-family:var(--mono); font-weight:bold; font-size:26px;
+  letter-spacing:.14em; text-transform:uppercase; border:4px solid currentColor;
+  border-radius:6px; padding:10px 22px; transform:rotate(-7deg); margin:18px auto 8px;
+  animation:stampIn .4s cubic-bezier(.2,1.4,.4,1) both;
+}
+.resultbox{text-align:center; background:var(--card); border:2px solid var(--ink); border-radius:4px; box-shadow:var(--shadow); padding:22px 16px; margin-top:16px;}
+.resultnums{display:flex; justify-content:center; gap:26px; margin:16px 0 6px; font-family:var(--mono);}
+.resultnums .n{font-size:26px; font-weight:bold;}
+.resultnums .l{font-size:10px; letter-spacing:.14em; color:var(--muted); text-transform:uppercase;}
+.resultbox .btns{display:grid; gap:10px; margin-top:18px;}
+
+/* ── odznaki ─────────────────────────── */
+.achgrid{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:12px;}
+.ach{
+  background:var(--card); border:2px solid var(--ink); border-radius:4px; padding:10px;
+  display:flex; gap:10px; align-items:center;
+}
+.ach.off{opacity:.4; filter:grayscale(1); border-style:dashed;}
+.ach .ai{font-size:24px;}
+.ach .at{font-family:var(--mono); font-weight:bold; font-size:11.5px; letter-spacing:.04em;}
+.ach .ad{font-size:11px; color:var(--muted); line-height:1.3;}
+
+/* toast odznaki */
+.toast{
+  position:fixed; left:50%; bottom:18px; transform:translateX(-50%) translateY(120%);
+  background:var(--ink); color:var(--card); border-radius:5px; padding:12px 18px;
+  font-family:var(--mono); font-size:13px; letter-spacing:.04em; z-index:90;
+  box-shadow:0 10px 30px rgba(0,0,0,.3); transition:transform .35s cubic-bezier(.2,1.2,.4,1);
+  display:flex; gap:10px; align-items:center; max-width:88vw;
+}
+.toast.on{transform:translateX(-50%) translateY(0);}
+
+/* awans */
+.lvlup{
+  position:fixed; inset:0; z-index:95; display:none;
+  background:rgba(243,238,222,.94); text-align:center; padding-top:18vh;
+}
+.lvlup.on{display:block; animation:fadeUp .3s;}
+.lvlup .bigstamp{font-size:30px; color:var(--gold);}
+.lvlup .nr{font-family:var(--mono); font-size:20px; font-weight:bold; letter-spacing:.18em; text-transform:uppercase; margin-top:10px;}
+.lvlup p{font-family:var(--mono); font-size:12px; color:var(--muted); letter-spacing:.1em;}
+.lvlup button{margin-top:24px; width:auto; padding:13px 36px;}
+.particle{position:fixed; z-index:96; font-size:18px; pointer-events:none; animation:partFall 1.4s ease-in forwards;}
+@keyframes partFall{from{transform:translateY(0) rotate(0); opacity:1;}to{transform:translateY(46vh) rotate(220deg); opacity:0;}}
+
+/* ── ściąga ─────────────────────────── */
+details.note{
+  background:var(--card); border:2px solid var(--ink); border-radius:4px;
+  margin-bottom:10px; box-shadow:var(--shadow); overflow:hidden;
+}
+details.note summary{
+  cursor:pointer; list-style:none; padding:12px 14px;
+  font-family:var(--mono); font-weight:bold; font-size:13px; letter-spacing:.06em;
+  display:flex; justify-content:space-between; align-items:center;
+}
+details.note summary::after{content:"+"; font-size:18px;}
+details.note[open] summary::after{content:"–";}
+details.note .body{padding:0 14px 14px; font-size:14px; line-height:1.6; color:#3C4458;}
+details.note .body ul{margin:6px 0; padding-left:18px;}
+details.note .body li{margin-bottom:3px;}
+details.note .body b{color:var(--ink);}
+
+footer.note{
+  text-align:center; font-family:var(--mono); font-size:10px; letter-spacing:.1em;
+  color:var(--muted); margin-top:30px; line-height:1.8;
+}
+@media (max-width:380px){
+  .brand h1{font-size:27px;}
+  .achgrid{grid-template-columns:1fr;}
+}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:.01ms !important; transition-duration:.01ms !important;}
+}
+button:focus-visible,.pitem:focus-visible,summary:focus-visible{outline:3px solid var(--blue); outline-offset:2px;}
+</style>
+</head>
+<body>
+
+<div class="tape">
+  <div class="tape-inner">
+    <span class="tape-label">Zapis bieżący · kanał GSR</span>
+    <span class="combo" id="combo">SERIA ×0</span>
+    <canvas id="poly" width="560" height="74" aria-hidden="true"></canvas>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- ════ MENU ════ -->
+  <section class="screen on" id="scr-home">
+    <header class="brand">
+      <h1>DETEKTOR</h1>
+      <div class="sub">Gra szkoleniowa · Detekcja nieszczerości</div>
+      <div class="rule">AKTA SZKOLENIOWE NR 300/MS</div>
+    </header>
+
+    <div class="rankbox">
+      <div class="rankrow">
+        <span class="rname" id="rankName">Student</span>
+        <span class="rlvl">POZIOM <span id="lvlNum">1</span></span>
+      </div>
+      <div class="xpbar"><div class="xpfill" id="xpFill"></div></div>
+      <div class="xpnums" id="xpNums">0 / 120 XP</div>
+    </div>
+
+    <div class="modes">
+      <button class="mode" data-tab="TECZKA 01" onclick="startAkta()">
+        <span class="mt"><span class="ico">🗂️</span> AKTA SPRAW</span>
+        <div class="md">Analizujesz zeznania i przypadki z praktyki. Zaklasyfikuj je poprawnie — z wyjaśnieniem po każdej decyzji.</div>
+        <span class="best" id="bestAkta">REKORD: —</span>
+      </button>
+
+      <button class="mode" data-tab="TECZKA 02" onclick="startPoligraf()">
+        <span class="mt"><span class="ico">⚡</span> POLIGRAF</span>
+        <div class="md">60 sekund. Ty jesteś aparatem: PRAWDA czy FAŁSZ? Seria poprawnych odpowiedzi mnoży punkty.</div>
+        <span class="best" id="bestPoligraf">REKORD: —</span>
+      </button>
+
+      <button class="mode" data-tab="TECZKA 03" onclick="startPary()">
+        <span class="mt"><span class="ico">🧩</span> ŁĄCZENIE ŚLADÓW</span>
+        <div class="md">Połącz pojęcia z opisami: badacze, fale EEG, metody, układ nerwowy. Pięć rotujących zestawów.</div>
+        <span class="best" id="bestPary">ZESTAWY: 0/5</span>
+      </button>
+
+      <button class="mode" data-tab="TECZKA 04" onclick="startEgzamin()" id="modeEgzamin">
+        <span class="mt"><span class="ico">🎓</span> EGZAMIN BIEGŁEGO</span>
+        <div class="md">15 pytań mieszanych. Masz 3 punkty wiarygodności — trzeci błąd kończy badanie. Zdasz? Pieczątka i tytuł czekają.</div>
+        <span class="best" id="bestEgzamin">STATUS: NIEZDANY</span>
+      </button>
+
+      <button class="mode" data-tab="ZAŁĄCZNIK" onclick="show('scr-cheat')">
+        <span class="mt"><span class="ico">📌</span> ŚCIĄGA Z AKT</span>
+        <div class="md">Najważniejsze fakty z repetytorium w pigułce — do szybkiej powtórki przed egzaminem.</div>
+      </button>
+
+      <button class="mode" data-tab="DOSSIER" onclick="renderAch();show('scr-ach')">
+        <span class="mt"><span class="ico">🏅</span> ODZNAKI</span>
+        <div class="md">Twoje osiągnięcia w jednostce. <span id="achCount">0/8</span> zdobytych.</div>
+      </button>
+    </div>
+
+    <footer class="note">
+      PLIK DZIAŁA OFFLINE — MOŻESZ GO WYSŁAĆ DALEJ.<br>
+      ŹRÓDŁO PYTAŃ: REPETYTORIUM „DETEKCJA NIESZCZEROŚCI”.
+    </footer>
+  </section>
+
+  <!-- ════ PYTANIA ABCD (Akta / Egzamin) ════ -->
+  <section class="screen" id="scr-mc">
+    <div class="topbar">
+      <span class="ttl" id="mcTitle">AKTA SPRAW</span>
+      <span class="lives" id="mcLives" style="display:none"></span>
+      <button class="btn-ghost" onclick="abandon()">PRZERWIJ</button>
+    </div>
+    <div class="progressline"><div id="mcProg"></div></div>
+    <div class="qcard">
+      <div class="stamp" id="mcStamp"></div>
+      <div class="qmeta" id="mcMeta">PYTANIE 1/10</div>
+      <div class="qtext" id="mcQ"></div>
+      <div class="opts" id="mcOpts"></div>
+      <div class="expl" id="mcExpl"></div>
+      <div class="nextrow" id="mcNextRow"><button class="btn-main" id="mcNext" onclick="mcNext()">DALEJ →</button></div>
+    </div>
+  </section>
+
+  <!-- ════ POLIGRAF (P/F) ════ -->
+  <section class="screen" id="scr-tf">
+    <div class="topbar">
+      <span class="ttl">POLIGRAF · <span id="tfScore">0</span> pkt</span>
+      <button class="btn-ghost" onclick="abandon()">PRZERWIJ</button>
+    </div>
+    <div class="progressline timer"><div id="tfTimer" style="width:100%"></div></div>
+    <div class="qcard">
+      <div class="stamp" id="tfStamp"></div>
+      <div class="qmeta">TWIERDZENIE BADANEGO · OCEŃ</div>
+      <div class="qtext" id="tfQ"></div>
+      <div class="tfbtns">
+        <button class="tf t" id="tfTrue" onclick="tfAnswer(true)">PRAWDA</button>
+        <button class="tf f" id="tfFalse" onclick="tfAnswer(false)">FAŁSZ</button>
+      </div>
+      <div class="expl" id="tfExpl"></div>
+      <div class="nextrow" id="tfNextRow"><button class="btn-main" onclick="tfNext()">DALEJ →</button></div>
+    </div>
+  </section>
+
+  <!-- ════ PARY ════ -->
+  <section class="screen" id="scr-pairs">
+    <div class="topbar">
+      <span class="ttl" id="pairsTitle">ŁĄCZENIE</span>
+      <button class="btn-ghost" onclick="abandon()">PRZERWIJ</button>
+    </div>
+    <div class="progressline"><div id="pairsProg"></div></div>
+    <div class="qcard" style="padding:12px">
+      <div class="qmeta" id="pairsMeta"></div>
+      <div class="pairswrap">
+        <div class="pcol" id="pcolL"></div>
+        <div class="pcol" id="pcolR"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════ WYNIK ════ -->
+  <section class="screen" id="scr-result">
+    <div class="resultbox">
+      <div class="qmeta" id="resMeta">PROTOKÓŁ Z BADANIA</div>
+      <div class="bigstamp" id="resStamp">UKOŃCZONO</div>
+      <div id="resText" style="font-size:15px; line-height:1.5; margin-top:6px;"></div>
+      <div class="resultnums">
+        <div><div class="n" id="resScore">0</div><div class="l">WYNIK</div></div>
+        <div><div class="n" id="resAcc">0%</div><div class="l">SKUTECZNOŚĆ</div></div>
+        <div><div class="n" id="resXp" style="color:var(--blue)">+0</div><div class="l">XP</div></div>
+      </div>
+      <div class="btns">
+        <button class="btn-main green" id="resAgain">ZAGRAJ JESZCZE RAZ</button>
+        <button class="btn-main" onclick="goHome()">WRÓĆ DO TECZEK</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════ ODZNAKI ════ -->
+  <section class="screen" id="scr-ach">
+    <div class="topbar">
+      <span class="ttl">ODZNAKI JEDNOSTKI</span>
+      <button class="btn-ghost" onclick="goHome()">← MENU</button>
+    </div>
+    <div class="achgrid" id="achGrid"></div>
+  </section>
+
+  <!-- ════ ŚCIĄGA ════ -->
+  <section class="screen" id="scr-cheat">
+    <div class="topbar">
+      <span class="ttl">ŚCIĄGA Z AKT</span>
+      <button class="btn-ghost" onclick="goHome()">← MENU</button>
+    </div>
+    <div id="cheatList"></div>
+  </section>
+
+</div>
+
+<div class="lvlup" id="lvlup">
+  <div class="bigstamp">AWANS!</div>
+  <div class="nr" id="lvlupRank"></div>
+  <p id="lvlupLvl"></p>
+  <button class="btn-main" onclick="closeLvlup()">PRZYJMUJĘ ✒️</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ══════════════════ BAZA PYTAŃ (źródło: repetytorium) ══════════════════ */
+
+const MCQ = [
+{q:"Świadek doskonale pamięta zielony samochód, ale zeznaje, że był czerwony. Jak zaklasyfikujesz to zeznanie?",
+ o:["Prawdziwe i szczere","Nieprawdziwe i nieszczere","Nieprawdziwe, ale szczere","Prawdziwe, ale nieszczere"], a:1,
+ e:"Świadek zna prawdę i świadomie mówi co innego: zeznanie jest obiektywnie fałszywe i subiektywnie uznawane przez niego za fałszywe."},
+{q:"Świadek z pełnym przekonaniem opisuje sprawcę z brodą, choć sprawca brody nie miał. To zeznanie:",
+ o:["Prawdziwe i szczere","Nieprawdziwe i nieszczere","Nieprawdziwe, ale szczere","Prawdziwe, ale nieszczere"], a:2,
+ e:"Obiektywnie fałszywe, ale osoba wierzy, że mówi prawdę — to może być skutek błędu pamięci, percepcji, sugestii lub konfabulacji. Nie jest to kłamstwo."},
+{q:"Osoba mówi obiektywną prawdę, ale bez przekonania i z intencją wprowadzenia w błąd. To zeznanie:",
+ o:["Prawdziwe i szczere","Nieprawdziwe i nieszczere","Nieprawdziwe, ale szczere","Prawdziwe, ale nieszczere"], a:3,
+ e:"To czwarty typ z klasycznego podziału: wypowiedź obiektywnie prawdziwa, ale nieszczera — wypowiedziana bez przekonania lub z intencją oszukania."},
+{q:"Świadek widział sprawcę, ale celowo o tym milczy. To przykład:",
+ o:["Zatajenia prawdy","Konfabulacji","Błędu percepcji","Sugestii"], a:0,
+ e:"Dwie główne formy nieszczerości to mówienie nieprawdy i zatajanie prawdy. Celowe milczenie o tym, co się widziało, to zatajenie."},
+{q:"Konfabulacja to:",
+ o:["Świadome wprowadzenie kogoś w błąd","Fałszywe wspomnienie uznawane przez osobę za prawdziwe","Celowe przemilczenie faktów","Forma mimicznego kłamstwa"], a:1,
+ e:"Konfabulacja to fałszywe wspomnienie, w które osoba szczerze wierzy. Nie jest świadomym kłamstwem — pokazuje, że można mówić nieprawdę szczerze."},
+{q:"Dlaczego mówimy o „detekcji nieszczerości”, a nie tylko o „wykrywaniu kłamstwa”?",
+ o:["Bo brzmi to bardziej naukowo","Bo pojęcie jest szersze: obejmuje też zatajenie, konfabulację i ukrywanie wiedzy o faktach","Bo kłamstwa nie da się nigdy wykryć","Bo to wymóg prawny w Polsce"], a:1,
+ e:"Detekcja nieszczerości obejmuje nieprawdę, zatajenie, konfabulację i ukrywanie wiedzy o faktach — lepiej oddaje praktykę badawczą i procesową."},
+{q:"Jak ekspert powinien formułować wniosek z badania?",
+ o:["„Wykryłem kłamstwo”","„Badany jest winny”","„Stwierdzono oznaki typowe dla nieszczerości / reakcje związane z rozpoznawaniem informacji”","„Badany na pewno mówi prawdę”"], a:2,
+ e:"Kłamstwa nie obserwuje się bezpośrednio — tylko jego możliwe korelaty. Dlatego ekspert mówi o oznakach typowych dla nieszczerości, a nie o „wykryciu kłamstwa”."},
+{q:"Trzy komponenty emocji to:",
+ o:["Mimika, gesty, postawa","Siła pobudzenia, znak emocjonalny, treść emocji","Radość, strach, złość","Kodowanie, konsolidacja, odtwarzanie"], a:1,
+ e:"Komponenty emocji: siła pobudzenia, znak (dodatni/ujemny) i treść. Badacz może bezpośrednio mierzyć głównie siłę pobudzenia."},
+{q:"Który komponent emocji badacz może mierzyć bezpośrednio?",
+ o:["Treść emocji","Znak emocjonalny","Siłę pobudzenia","Wszystkie trzy w równym stopniu"], a:2,
+ e:"Bezpośrednio mierzalna jest głównie siła pobudzenia. Znak i treść wymagają introspekcji badanego albo bardzo ostrożnego, pośredniego wnioskowania."},
+{q:"Mechanizm „fight or flight” (walcz lub uciekaj) opisał:",
+ o:["Wilhelm Wundt","Walter Cannon","Antoni Kępiński","Luigi Galvani"], a:1,
+ e:"Cannon opisał biologiczne przygotowanie organizmu do działania: adrenalina, wzrost ciśnienia, przyspieszony oddech, mobilizacja mięśni, ograniczenie trawienia."},
+{q:"Według Antoniego Kępińskiego reakcje lękowe w warunkach cywilizowanych bywają:",
+ o:["Zawsze adekwatne i pomocne","Nieekonomiczne, nadmiarowe i kłopotliwe","Dowodem winy","Możliwe do pełnego wygaszenia"], a:1,
+ e:"Reakcje lękowe mają sens biologiczny, ale współcześnie bywają nadmiarowe — dlatego ktoś może silnie reagować fizjologicznie, choć realnie nie walczy ani nie ucieka."},
+{q:"Tachykardia, potliwość, wzrost ciśnienia i blednięcie to typowe objawy aktywacji układu:",
+ o:["Przywspółczulnego","Współczulnego","Limbicznego","Pokarmowego"], a:1,
+ e:"Układ współczulny odpowiada za aktywację i reakcję „walcz lub uciekaj”. Przywspółczulny to „odpoczynek i trawienie”."},
+{q:"„Odpoczynek i trawienie” oraz spowolnienie akcji serca to domena układu:",
+ o:["Współczulnego","Przywspółczulnego","Piramidowego","Hormonalnego"], a:1,
+ e:"Układ przywspółczulny odpowiada za regenerację, spowolnienie akcji serca i obniżenie pobudzenia."},
+{q:"Ślad pamięciowy tworzy się przez:",
+ o:["Kodowanie, utrwalanie, konsolidację i odtwarzanie","Percepcję, emocję i decyzję","Zapis, kompresję i archiwizację","Uwagę, rozpoznanie i reakcję"], a:0,
+ e:"Ślad pamięciowy to neurobiologiczny zapis uczestnictwa w zdarzeniu — nie powstaje od razu jako doskonały; przechodzi przez te cztery etapy."},
+{q:"Które struktury mózgu są kluczowe dla śladu pamięciowego?",
+ o:["Móżdżek, rdzeń, most","Hipokamp, ciało migdałowate, kora przedczołowa","Wzgórze, podwzgórze, szyszynka","Kora potyliczna i słuchowa"], a:1,
+ e:"Repetytorium wymienia hipokamp, ciało migdałowate i korę przedczołową jako ważne struktury dla śladu pamięciowego."},
+{q:"Co mówi krzywa zapominania Ebbinghausa?",
+ o:["Zapominamy w równym tempie przez całe życie","Największy ubytek informacji następuje na początku, potem tempo zapominania maleje","Najwięcej zapominamy po latach","Pamięć nie ulega ubytkom, tylko zniekształceniom"], a:1,
+ e:"Największy ubytek informacji następuje zwykle krótko po zapamiętaniu — później tempo zapominania maleje."},
+{q:"Fala P300 to:",
+ o:["Ujemne wychylenie EEG po każdym bodźcu","Dodatnie wychylenie EEG ok. 300 ms po bodźcu istotnym lub rzadkim","Fala mózgowa typowa dla głębokiego snu","Sygnał z czujnika tętna poligrafu"], a:1,
+ e:"P300 to dodatnie wychylenie sygnału EEG pojawiające się około 300 ms po bodźcu istotnym lub rzadkim dla badanego."},
+{q:"Co tak naprawdę mierzy P300?",
+ o:["Kłamstwo jako takie","Uwagę, rozpoznanie i świadomość bodźca","Poziom adrenaliny","Winę badanego"], a:1,
+ e:"P300 nie mierzy kłamstwa — odzwierciedla reakcję poznawczą: uwagę, rozpoznanie, świadomość bodźca i decyzję."},
+{q:"Fala alfa w zapisie EEG wiąże się z:",
+ o:["Relaksem","Intensywną aktywnością umysłową","Sennością","Głębokim snem"], a:0,
+ e:"Alfa = relaks, beta = aktywność umysłowa, theta = senność, delta = głęboki sen."},
+{q:"Stan głębokiego snu odpowiada falom:",
+ o:["Alfa","Beta","Theta","Delta"], a:3,
+ e:"Delta to fale głębokiego snu. Theta to senność, beta — aktywność umysłowa, alfa — relaks."},
+{q:"Jaka jest relacja między EDA a GSR?",
+ o:["To dokładnie to samo","EDA to pojęcie szersze, a GSR to jeden z konkretnych pomiarów","GSR to pojęcie szersze niż EDA","EDA dotyczy mózgu, GSR skóry"], a:1,
+ e:"EDA to ogólna nazwa wszystkich zmian elektrycznych właściwości skóry związanych z pobudzeniem współczulnym; GSR to konkretny, klasyczny wskaźnik."},
+{q:"Zmiany fazowe w aktywności elektrodermalnej to:",
+ o:["Ogólny poziom pobudzenia","Reakcja na konkretny bodziec","Zmiany temperatury skóry","Rytm dobowy organizmu"], a:1,
+ e:"Fazowe = reakcja na konkretny bodziec; toniczne = ogólny poziom pobudzenia."},
+{q:"Która z poniższych metod jest NIEinstrumentalna?",
+ o:["Poligraf","fMRI","SCAN","Termowizja"], a:2,
+ e:"SCAN to metoda werbalna (analiza treści wypowiedzi) — nie wymaga aparatury. Poligraf, fMRI i termowizja to metody instrumentalne."},
+{q:"SVA, CBCA i SCAN to metody:",
+ o:["Werbalne","Niewerbalne","Kognitywne","Instrumentalne"], a:0,
+ e:"To metody werbalne — badają treść wypowiedzi, strukturę relacji, szczegółowość, spontaniczność i zgodność wewnętrzną."},
+{q:"SUE i AIM to metody:",
+ o:["Paralingwistyczne","Werbalne","Poznawcze (kognitywne)","Instrumentalne"], a:2,
+ e:"Metody poznawcze zakładają, że kłamanie wymaga większego wysiłku: kontroli poznawczej, hamowania prawdziwej odpowiedzi i tworzenia wersji zastępczej."},
+{q:"Na jakim założeniu opiera się Ocular-motor Deception Test (EyeDetect)?",
+ o:["Kłamiący zawsze unika wzroku","Nieszczerość zwiększa obciążenie poznawcze, co odbija się m.in. w ruchach oczu, źrenicy i czasie reakcji","Źrenica rozszerza się tylko przy kłamstwie","Oczy zdradzają treść emocji"], a:1,
+ e:"Metoda zakłada, że nieszczerość zwiększa obciążenie poznawcze widoczne w ruchach gałek ocznych, wielkości źrenicy, czasie reakcji i sposobie czytania."},
+{q:"Główne zastrzeżenie metodologiczne wobec EyeDetect:",
+ o:["Jest zbyt tania","Część literatury pochodzi od producentów, a algorytmy są częściowo zastrzeżone — trudna niezależna walidacja","Wymaga znieczulenia badanego","Działa tylko u osób krótkowzrocznych"], a:1,
+ e:"Metoda jest interesująca, ale wymaga ostrożności: literatura częściowo od twórców/producentów, algorytmy zastrzeżone, niezależna walidacja utrudniona."},
+{q:"Napoleon Cybulski to:",
+ o:["Twórca pierwszego laboratorium psychologicznego","Współodkrywca adrenaliny, używał określenia „poligraf”","Autor koncepcji „fight or flight”","Badacz mikroekspresji"], a:1,
+ e:"Cybulski był współodkrywcą adrenaliny i używał określenia „poligraf”."},
+{q:"Wilhelm Wundt zasłynął jako:",
+ o:["Współodkrywca adrenaliny","Twórca pierwszego laboratorium psychologii eksperymentalnej","Pionier termowizji","Twórca metody SCAN"], a:1,
+ e:"Wundt to ojciec psychologii eksperymentalnej i twórca jej pierwszego laboratorium."},
+{q:"Dlaczego nie istnieje jeden „objaw kłamstwa”?",
+ o:["Bo aparatura jest niedoskonała","Bo te same reakcje może wywołać stres, lęk przed badaniem, pamięć czy konfabulacja","Bo ludzie zawsze kontrolują swoje ciało","Bo kłamstwo nie wywołuje żadnych reakcji"], a:1,
+ e:"Pojedyncza reakcja niczego nie dowodzi: szczery może być pobudzony, nieszczery — dobrze kontrolowany, a reakcje mogą wynikać z pamięci lub konfabulacji."},
+{q:"Pułapka „mylenie pobudzenia z winą” oznacza, że:",
+ o:["Pobudzenie zawsze świadczy o winie","Ktoś może silnie reagować, bo boi się samej sytuacji badania, jest nieśmiały lub boi się niesłusznego oskarżenia","Winni nigdy nie są pobudzeni","Pobudzenie da się zmierzyć tylko u winnych"], a:1,
+ e:"Pobudzenie może wynikać z lęku przed sytuacją, traumy, nieśmiałości czy złego znoszenia autorytetu — nie jest dowodem winy."},
+{q:"Pytania naprowadzające są groźne, ponieważ:",
+ o:["Wydłużają przesłuchanie","Mogą poprzez sugestię zmieniać wspomnienia świadka","Są zakazane w każdej procedurze","Obniżają pobudzenie badanego"], a:1,
+ e:"Pamięć jest rekonstrukcją — sugestia i pytania naprowadzające mogą realnie zniekształcić wspomnienia."},
+{q:"Kamery termowizyjne na lotnisku to przykład:",
+ o:["Metody werbalnej","Wstępnego typowania osób w tłumie","Badania śladu pamięciowego","Metody paralingwistycznej"], a:1,
+ e:"Jeden z nowych kierunków to wstępne typowanie osób w tłumie, np. na lotnisku z użyciem kamer termowizyjnych."},
+{q:"Pojęcie „deception” w stosunku do „lie”:",
+ o:["Jest węższe","Jest szersze — obejmuje ogólnie wprowadzanie w błąd, nie tylko powiedzenie nieprawdy","Oznacza dokładnie to samo","Dotyczy wyłącznie mimiki"], a:1,
+ e:"Deception to pojęcie szersze niż „lie”: obejmuje nie tylko powiedzenie nieprawdy, ale ogólnie wprowadzanie w błąd."},
+{q:"Detekcja nieszczerości to wnioskowanie:",
+ o:["Bezpośrednie i pewne","Pośrednie i probabilistyczne","Wyłącznie intuicyjne","Oparte na jednym objawie"], a:1,
+ e:"Nie „czytamy prawdy” — wnioskujemy pośrednio i probabilistycznie z korelatów fizjologicznych, behawioralnych, poznawczych i językowych."},
+{q:"Pamięć według repetytorium jest:",
+ o:["Wiernym nagraniem zdarzeń","Rekonstrukcją, którą mogą zniekształcać stres, sugestia, media czy upływ czasu","Niezmienna po konsolidacji","Odporna na rozmowy z innymi"], a:1,
+ e:"Pamięć nie jest nagraniem, lecz rekonstrukcją — zniekształcają ją m.in. stres, sugestia, pytania naprowadzające, media, rozmowy, akta sprawy i czas."},
+{q:"Która z poniższych NIE należy do emocji podstawowych wymienionych w repetytorium?",
+ o:["Radość","Pogarda","Zazdrość","Wstręt"], a:2,
+ e:"Lista emocji podstawowych: radość, złość, strach, smutek, pogarda, wstręt, zdziwienie. Zazdrości na niej nie ma."},
+{q:"Który objaw pobudzenia wymaga aparatury?",
+ o:["Mimika","Gestykulacja","Przewodnictwo skóry","Postawa ciała"], a:2,
+ e:"Bez aparatury widać mimikę, gesty, postawę czy czerwienienie. Przewodnictwo skóry, tętno, EEG czy reakcję źrenic mierzy się aparaturą."},
+{q:"Jak repetytorium ocenia analizatory zmian głosu?",
+ o:["To najpewniejsza metoda detekcji","Ostrożnie: głos to tylko jeden korelat pobudzenia i nie dają tak stabilnych podstaw jak najlepsze metody psychofizjologiczne","Są zakazane na całym świecie","Działają tylko na nagraniach studyjnych"], a:1,
+ e:"Głos to jeden z korelatów pobudzenia; wątpliwe jest też założenie, że można wiarygodnie badać kogoś bez jego wiedzy i bez odpowiedniego kontekstu psychicznego."},
+{q:"Pozytywizm wniósł do detekcji nieszczerości:",
+ o:["Powrót do ordaliów","Nacisk na empiryzm, obserwowalność i weryfikowalność — przejście od intuicji do eksperymentu i pomiaru","Zakaz badań fizjologicznych","Wyłącznie spekulację filozoficzną"], a:1,
+ e:"Pozytywizm to odrzucenie czystej spekulacji na rzecz eksperymentu, pomiaru i standaryzacji."}
+];
+
+const TF = [
+{s:"Konfabulacja to świadome kłamstwo.", t:false, e:"Konfabulacja to fałszywe wspomnienie uznawane za prawdziwe — osoba wierzy, że mówi prawdę."},
+{s:"Można mówić nieprawdę szczerze.", t:true, e:"Tak — np. przy konfabulacji lub błędzie pamięci wypowiedź jest fałszywa, ale subiektywnie szczera."},
+{s:"Unikanie kontaktu wzrokowego dowodzi kłamstwa.", t:false, e:"Nie istnieją proste reguły typu „unika wzroku = kłamie”. Mowy ciała nie wolno przeceniać."},
+{s:"Pojedynczy objaw fizjologiczny dowodzi nieszczerości.", t:false, e:"Pojedynczy objaw nie jest swoisty — sam z siebie nie dowodzi ani emocji, ani kłamstwa."},
+{s:"P300 pojawia się około 300 ms po bodźcu istotnym lub rzadkim.", t:true, e:"To dodatnie wychylenie sygnału EEG ok. 300 ms po takim bodźcu."},
+{s:"P300 mierzy bezpośrednio kłamstwo.", t:false, e:"P300 odzwierciedla uwagę, rozpoznanie i świadomość bodźca — reakcję poznawczą, nie kłamstwo."},
+{s:"Fala delta odpowiada głębokiemu snowi.", t:true, e:"Delta = głęboki sen. Theta = senność, beta = aktywność umysłowa, alfa = relaks."},
+{s:"Fala alfa wiąże się z intensywnym wysiłkiem umysłowym.", t:false, e:"Alfa to relaks. Aktywność umysłowa to fale beta."},
+{s:"Fala beta wiąże się z aktywnością umysłową.", t:true, e:"Beta = aktywność umysłowa."},
+{s:"Fala theta oznacza senność.", t:true, e:"Theta = senność."},
+{s:"EDA to pojęcie szersze niż GSR.", t:true, e:"EDA obejmuje ogół zmian elektrycznych skóry; GSR to jeden konkretny pomiar."},
+{s:"Układ współczulny odpowiada za odpoczynek i trawienie.", t:false, e:"To domena układu przywspółczulnego. Współczulny = aktywacja, „walcz lub uciekaj”."},
+{s:"Tachykardia i potliwość to objawy aktywacji współczulnej.", t:true, e:"Układ współczulny: tachykardia, potliwość, wzrost ciśnienia, blednięcie."},
+{s:"Napoleon Cybulski był współodkrywcą adrenaliny.", t:true, e:"Cybulski współodkrył adrenalinę i używał określenia „poligraf”."},
+{s:"Luigi Galvani zajmował się elektrofizjologią.", t:true, e:"Galvani to pionier elektrofizjologii."},
+{s:"Charles Féré badał zjawiska elektrodermalne.", t:true, e:"Féré jest kojarzony właśnie ze zjawiskami elektrodermalnymi."},
+{s:"Wundt stworzył pierwsze laboratorium psychologii eksperymentalnej.", t:true, e:"To jego najważniejsza zasługa wymieniana w repetytorium."},
+{s:"Angelo Mosso badał związek psychiki i fizjologii.", t:true, e:"Mosso prowadził badania nad związkiem psychiki i fizjologii."},
+{s:"Claude Bernard to twórca nowoczesnej fizjologii.", t:true, e:"Tak przedstawia go repetytorium."},
+{s:"Vittorio Benussi stosował obiektywne metody fizjologiczne.", t:true, e:"Benussi łączył psychologię eksperymentalną z obiektywnymi metodami fizjologicznymi."},
+{s:"Pamięć działa jak nagranie wideo.", t:false, e:"Pamięć jest rekonstrukcją — podatną na stres, sugestię, media i upływ czasu."},
+{s:"Największy ubytek pamięci następuje długo po zdarzeniu.", t:false, e:"Krzywa Ebbinghausa: największy ubytek jest na początku, potem tempo zapominania maleje."},
+{s:"Hipokamp jest jedną z kluczowych struktur dla śladu pamięciowego.", t:true, e:"Obok ciała migdałowatego i kory przedczołowej."},
+{s:"Zatajenie prawdy to forma nieszczerości.", t:true, e:"Dwie główne formy nieszczerości to mówienie nieprawdy i zatajanie prawdy."},
+{s:"Kłamstwo może mieć postać mimiczną lub pantomimiczną.", t:true, e:"Kłamstwo może mieć postać językową, mimiczną i pantomimiczną, jeśli służy oszukaniu odbiorcy."},
+{s:"Kłamstwo może mieć wyłącznie postać językową.", t:false, e:"Może mieć też postać mimiczną i pantomimiczną."},
+{s:"SCAN to metoda instrumentalna.", t:false, e:"SCAN to metoda werbalna (nieinstrumentalna) — analiza treści wypowiedzi."},
+{s:"fMRI to metoda instrumentalna.", t:true, e:"fMRI, EEG, poligraf, termowizja czy analiza okulomotoryczna wymagają aparatury."},
+{s:"SUE i AIM to metody poznawcze (kognitywne).", t:true, e:"Opierają się na założeniu, że kłamanie wymaga większego wysiłku poznawczego."},
+{s:"Mikroekspresje należą do metod niewerbalnych.", t:true, e:"Metody niewerbalne badają mimikę, gesty, postawę, kontakt wzrokowy i napięcie ciała."},
+{s:"Analizatory głosu są równie ugruntowane jak najlepsze metody psychofizjologiczne.", t:false, e:"Repetytorium ocenia je ostrożnie: nie dają tak stabilnych podstaw."},
+{s:"Detekcja nieszczerości to wnioskowanie pośrednie i probabilistyczne.", t:true, e:"Nigdy nie „czyta się prawdy” bezpośrednio — wnioskuje się z korelatów."},
+{s:"Badacz może bezpośrednio zmierzyć treść emocji.", t:false, e:"Bezpośrednio mierzalna jest głównie siła pobudzenia; treść i znak wymagają introspekcji lub ostrożnego wnioskowania."},
+{s:"Kłamstwo obserwuje się bezpośrednio.", t:false, e:"Obserwuje się jego możliwe korelaty: fizjologiczne, behawioralne, poznawcze i językowe."},
+{s:"Stres może dawać te same objawy co nieszczerość.", t:true, e:"Dlatego nie ma jednego „objawu kłamstwa” — te same reakcje może wywołać stres czy lęk przed badaniem."},
+{s:"Drapanie się po głowie to pewny znak kłamstwa.", t:false, e:"Nie istnieją proste reguły typu „drapie się = kłamie”."},
+{s:"Reakcje fazowe EDA to odpowiedź na konkretny bodziec.", t:true, e:"Fazowe = bodziec, toniczne = ogólny poziom pobudzenia."},
+{s:"Ordalia to historyczny przykład prób oceniania szczerości.", t:true, e:"Obok sądu Salomona, Erasistratosa z Keos czy Awicenny — wspólny motyw: nieszczerość ujawnia się pośrednio."},
+{s:"EyeDetect mierzy m.in. wielkość źrenicy.", t:true, e:"Metoda analizuje ruchy gałek ocznych, źrenicę, czas reakcji i sposób czytania."},
+{s:"Algorytmy EyeDetect są w pełni jawne i niezależnie zwalidowane.", t:false, e:"Algorytmy są częściowo zastrzeżone, a niezależna walidacja utrudniona."},
+{s:"Do emocji podstawowych zalicza się zdziwienie.", t:true, e:"Lista: radość, złość, strach, smutek, pogarda, wstręt, zdziwienie."},
+{s:"Każda wypowiedź obiektywnie prawdziwa jest szczera.", t:false, e:"Istnieje typ „prawdziwe, ale nieszczere” — prawda wypowiedziana bez przekonania lub z intencją wprowadzenia w błąd."},
+{s:"Według notatek A. Vrij jest autorem „Wykrywania kłamstw i oszukiwania”.", t:true, e:"To jedna z trzech pozycji literatury zalecanej, obok prac J. Widackiego."},
+{s:"Pozytywizm kładł nacisk na empiryzm i weryfikowalność.", t:true, e:"Pozytywizm: empiryzm, obserwowalność, weryfikowalność, odrzucenie czystej spekulacji."}
+];
+
+const PAIRSETS = [
+{t:"Badacze i ich zasługi", p:[
+ ["Wundt","pierwsze laboratorium psychologii eksperymentalnej"],
+ ["Cybulski","współodkrywca adrenaliny"],
+ ["Galvani","elektrofizjologia"],
+ ["Féré","zjawiska elektrodermalne"],
+ ["Cannon","mechanizm „fight or flight”"],
+ ["Mosso","związek psychiki i fizjologii"]]},
+{t:"Fale i sygnały mózgu", p:[
+ ["alfa","relaks"],
+ ["beta","aktywność umysłowa"],
+ ["theta","senność"],
+ ["delta","głęboki sen"],
+ ["P300","reakcja ~300 ms na bodziec istotny"],
+ ["EEG","zapis czynności bioelektrycznej mózgu"]]},
+{t:"Pojęcia kluczowe", p:[
+ ["konfabulacja","fałszywe wspomnienie uznawane za prawdziwe"],
+ ["zatajenie","celowe milczenie o znanej prawdzie"],
+ ["deception","pojęcie szersze niż „lie”"],
+ ["ślad pamięciowy","neurobiologiczny zapis zdarzenia"],
+ ["sugestia","zniekształcanie wspomnień, np. pytaniami"],
+ ["krzywa Ebbinghausa","tempo zapominania w czasie"]]},
+{t:"Metody — klasyfikacja", p:[
+ ["SVA / CBCA / SCAN","metody werbalne"],
+ ["mikroekspresje, mowa ciała","metody niewerbalne"],
+ ["SUE / AIM","metody poznawcze"],
+ ["tempo mowy, pauzy","metody paralingwistyczne"],
+ ["poligraf, fMRI, EEG","metody instrumentalne"],
+ ["termowizja w tłumie","wstępne typowanie osób"]]},
+{t:"Ciało i pamięć", p:[
+ ["układ współczulny","walcz lub uciekaj"],
+ ["układ przywspółczulny","odpoczynek i trawienie"],
+ ["hipokamp","struktura śladu pamięciowego"],
+ ["EDA","ogół zmian elektrycznych skóry"],
+ ["GSR","konkretny wskaźnik reakcji skórnej"],
+ ["reakcja fazowa","odpowiedź na konkretny bodziec"]]}
+];
+
+const CHEAT = [
+["1 · Cztery typy zeznań","<ul><li><b>Prawdziwe i szczere</b> — obiektywnie prawdziwe, subiektywnie uznawane za prawdziwe.</li><li><b>Nieprawdziwe i nieszczere</b> — fałszywe i osoba o tym wie (klasyczne kłamstwo).</li><li><b>Nieprawdziwe, ale szczere</b> — fałszywe, lecz osoba wierzy, że mówi prawdę (błąd pamięci, percepcji, sugestia, konfabulacja).</li><li><b>Prawdziwe, ale nieszczere</b> — prawda powiedziana bez przekonania albo z intencją wprowadzenia w błąd.</li></ul>"],
+["2 · Kłamstwo, deception, nieszczerość","<ul><li><b>Kłamstwo</b> = świadome wprowadzenie innej osoby w błąd; postać językowa, mimiczna lub pantomimiczna.</li><li><b>Deception</b> — szersze niż „lie”: każde wprowadzanie w błąd.</li><li>Dwie formy nieszczerości: <b>mówienie nieprawdy</b> i <b>zatajanie prawdy</b>.</li><li>„Detekcja nieszczerości” jest szersza niż „wykrywanie kłamstwa”: obejmuje też zatajenie, konfabulację i ukrywanie wiedzy.</li><li>Nie obserwuje się kłamstwa, tylko jego <b>korelaty</b>: fizjologiczne, behawioralne, poznawcze, językowe.</li></ul>"],
+["3 · Konfabulacja","<ul><li><b>Fałszywe wspomnienie uznawane za prawdziwe</b> — NIE jest świadomym kłamstwem.</li><li>Pamięć to <b>rekonstrukcja</b>, nie nagranie; zniekształcają ją: stres, sugestia, pytania naprowadzające, media, rozmowy, akta sprawy, czas.</li><li><b>Krzywa Ebbinghausa</b>: największy ubytek na początku, potem tempo maleje.</li><li>Konfabulacja może dawać pozór nieszczerości albo szczerości i utrudnia interpretację reakcji.</li></ul>"],
+["4 · Emocje i psychofizjologia","<ul><li>Emocje podstawowe: radość, złość, strach, smutek, pogarda, wstręt, zdziwienie.</li><li>3 komponenty: <b>siła pobudzenia</b> (mierzalna bezpośrednio!), znak, treść.</li><li><b>Cannon</b>: „fight or flight” — adrenalina, ciśnienie, oddech, mięśnie, ograniczone trawienie.</li><li><b>Kępiński</b>: reakcje lękowe biologicznie sensowne, ale w cywilizacji nadmiarowe i nieekonomiczne.</li><li><b>Współczulny</b> = aktywacja (tachykardia, potliwość, blednięcie). <b>Przywspółczulny</b> = odpoczynek i trawienie.</li></ul>"],
+["5 · Ślad pamięciowy","<ul><li>Neurobiologiczny zapis uczestnictwa w zdarzeniu.</li><li>Etapy: <b>kodowanie → utrwalanie → konsolidacja → odtwarzanie</b>.</li><li>Struktury: <b>hipokamp, ciało migdałowate, kora przedczołowa</b>.</li><li>„Ślad emocjonalny” — gdy ślady pamięciowe wywołują obserwowalne pobudzenie, zwłaszcza przy próbie ukrycia związku ze zdarzeniem.</li></ul>"],
+["6 · EEG, P300, EDA/GSR","<ul><li>Fale: <b>alfa</b> relaks · <b>beta</b> aktywność umysłowa · <b>theta</b> senność · <b>delta</b> głęboki sen.</li><li><b>P300</b>: dodatnie wychylenie ~300 ms po bodźcu istotnym/rzadkim; mierzy uwagę i rozpoznanie, NIE kłamstwo.</li><li><b>EDA</b> — pojęcie szersze (ogół zmian elektrycznych skóry); <b>GSR</b> — konkretny pomiar.</li><li><b>Toniczne</b> = ogólny poziom pobudzenia; <b>fazowe</b> = reakcja na bodziec.</li></ul>"],
+["7 · Metody — mapa","<ul><li><b>Instrumentalne</b>: poligraf, EEG, fMRI, analiza okulomotoryczna, termowizja, analizatory głosu.</li><li><b>Nieinstrumentalne</b>: werbalne (SVA, CBCA, SCAN), niewerbalne (mikroekspresje, mowa ciała), poznawcze (SUE, AIM), paralingwistyczne (tempo mowy, pauzy, modulacja).</li><li>Analizatory głosu — oceniane <b>ostrożnie</b>; głos to tylko jeden korelat.</li><li><b>EyeDetect</b>: obciążenie poznawcze → oczy/źrenica/czas reakcji; uwaga: literatura od producentów, algorytmy zastrzeżone.</li><li>Nowe kierunki: obserwacja mózgu, zdalne korelaty pobudzenia, typowanie w tłumie (termowizja na lotnisku).</li></ul>"],
+["8 · Historia","<ul><li>Dawne intuicje: sąd Salomona, Erasistratos z Keos, Awicenna, ordalia — wspólny motyw: nieszczerość ujawnia się <b>pośrednio</b>.</li><li><b>Pozytywizm</b>: empiryzm, obserwowalność, weryfikowalność — od intuicji do eksperymentu i pomiaru.</li><li>Postacie: Wundt (1. laboratorium), Bernard (nowoczesna fizjologia), Cybulski (adrenalina, „poligraf”), Mosso (psychika–fizjologia), Galvani (elektrofizjologia), Féré (elektrodermalne), Benussi (obiektywne metody fizjologiczne).</li></ul>"],
+["9 · Pułapki interpretacyjne","<ul><li>Mylenie kłamstwa z <b>błędem pamięci</b>.</li><li>Mylenie <b>pobudzenia z winą</b> (lęk przed sytuacją, nieśmiałość, trauma, strach przed niesłusznym oskarżeniem).</li><li><b>Zła percepcja</b> — ktoś mógł nie zauważyć szczegółu.</li><li><b>Sugestia</b> — pytania naprowadzające zmieniają wspomnienia.</li><li><b>Wtórna wiedza</b> — szczegóły poznane później.</li><li><b>Konfabulacja</b> — szczera wiara w fałszywą wersję.</li><li>Wniosek-klucz: brak jednego „objawu kłamstwa”; wnioskowanie zawsze <b>pośrednie i probabilistyczne</b>.</li></ul>"],
+["10 · Literatura zalecana","<ul><li><b>Kryminalistyka</b>, red. J. Widacki.</li><li><b>Historia badań poligraficznych</b>, J. Widacki.</li><li><b>Wykrywanie kłamstw i oszukiwania</b>, A. Vrij.</li></ul>"]
+];
+
+/* ══════════════════ STAN / ZAPIS ══════════════════ */
+const RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const RANKS = ["Student","Stażysta","Asystent badań","Technik poligrafu","Analityk","Ekspert","Biegły sądowy","Profesor detekcji"];
+const ACHDEFS = [
+ ["first","🔍","Pierwszy trop","Pierwsza poprawna odpowiedź"],
+ ["combo5","🔥","Gorący ślad","Seria 5 poprawnych z rzędu"],
+ ["combo10","🧊","Zimna krew","Seria 10 poprawnych z rzędu"],
+ ["perfect","💯","Czysta teczka","Akta spraw bez ani jednego błędu"],
+ ["poly10","⚡","Ludzki poligraf","10+ trafnych ocen w jednej rundzie Poligrafu"],
+ ["pairs5","🧩","Kartograf śladów","Ukończ wszystkie 5 zestawów Łączenia"],
+ ["exam","🎓","Biegły sądowy","Zdany Egzamin biegłego"],
+ ["lvl5","📈","Analityk z awansu","Osiągnij poziom 5"]
+];
+
+const memStore = {};
+function sget(k){ try{ return localStorage.getItem(k); }catch(e){ return (k in memStore)? memStore[k] : null; } }
+function sset(k,v){ try{ localStorage.setItem(k,v); }catch(e){ memStore[k]=v; } }
+
+let S = {xp:0, lvl:1, best:{akta:-1, poligraf:-1}, pairsDone:[], exam:false, ach:{}, totalCorrect:0};
+(function load(){
+  const raw = sget("detektor_v1");
+  if(raw){ try{ const p = JSON.parse(raw); S = Object.assign(S, p); }catch(e){} }
+})();
+function save(){ sset("detektor_v1", JSON.stringify(S)); }
+
+function xpNeed(l){ return 120 + (l-1)*90; }
+function rankFor(l){ return RANKS[Math.min(l, RANKS.length)-1]; }
+
+/* ══════════════════ TAŚMA POLIGRAFU (canvas) ══════════════════ */
+const cv = document.getElementById("poly"), ctx = cv.getContext("2d");
+let trace = [], impulses = [], tphase = 0;
+function sizeCanvas(){
+  const w = cv.parentElement.clientWidth;
+  cv.width = w * (window.devicePixelRatio||1);
+  cv.height = 74 * (window.devicePixelRatio||1);
+  cv.style.height = "74px";
+  ctx.setTransform(window.devicePixelRatio||1,0,0,window.devicePixelRatio||1,0,0);
+  trace = new Array(Math.ceil(w/2)).fill(0);
+}
+sizeCanvas(); addEventListener("resize", sizeCanvas);
+
+function pulse(kind){ // "good" | "bad" | "big"
+  if(kind==="good") impulses.push({a:14, decay:.80, jit:1});
+  else if(kind==="bad") impulses.push({a:26, decay:.86, jit:9},{a:18, decay:.8, jit:7});
+  else impulses.push({a:24, decay:.9, jit:3},{a:20, decay:.88, jit:2},{a:16, decay:.86, jit:2});
+}
+function drawTape(){
+  const w = cv.parentElement.clientWidth, h = 74, mid = h*0.58;
+  tphase += 0.09;
+  let v = Math.sin(tphase)*2 + Math.sin(tphase*2.7+1)*1.2 + (Math.random()-.5)*1.4; // tętno spoczynkowe
+  for(const im of impulses){
+    v += (Math.random()>.5?1:-1) * (im.a*0.5 + Math.random()*im.a*0.5) * (im.jit>4 ? (Math.random()>.5?1:-1) : 1) * .6;
+    v += Math.sin(tphase*6)*im.a*.4;
+    im.a *= im.decay;
+  }
+  impulses = impulses.filter(im=>im.a>0.6);
+  trace.push(v); if(trace.length > Math.ceil(w/2)) trace.shift();
+  ctx.clearRect(0,0,w,h);
+  // siatka papieru
+  ctx.strokeStyle = "rgba(170,160,120,.35)"; ctx.lineWidth = 1;
+  for(let x=(w%24); x<w; x+=24){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+  for(let y=12; y<h; y+=12){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+  // pisak
+  ctx.strokeStyle = "#C13A31"; ctx.lineWidth = 1.8; ctx.lineJoin="round"; ctx.beginPath();
+  for(let i=0;i<trace.length;i++){
+    const x = i*2, y = Math.max(5, Math.min(h-5, mid - trace[i]));
+    i? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+  }
+  ctx.stroke();
+  // głowica pisaka
+  const lastY = Math.max(5, Math.min(h-5, mid - trace[trace.length-1]));
+  ctx.fillStyle = "#C13A31"; ctx.beginPath(); ctx.arc((trace.length-1)*2, lastY, 3, 0, 7); ctx.fill();
+  if(!RM) requestAnimationFrame(drawTape);
+}
+if(RM){ trace = trace.map((_,i)=>Math.sin(i*.15)*3); drawTape(); } else drawTape();
+
+/* ══════════════════ NARZĘDZIA UI ══════════════════ */
+const $ = id => document.getElementById(id);
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
+  $(id).classList.add("on");
+  scrollTo({top:0, behavior:"instant" in window ? "instant" : "auto"});
+}
+function goHome(){ refreshHome(); show("scr-home"); }
+function abandon(){ stopTimer(); goHome(); }
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+let combo = 0;
+function setCombo(n){
+  combo = n;
+  const el = $("combo");
+  el.textContent = "SERIA ×" + combo;
+  el.classList.toggle("on", combo >= 2);
+  if(combo>=2){ el.classList.remove("big"); void el.offsetWidth; el.classList.add("big"); }
+}
+function comboBonus(){ return Math.min(combo,10) * 2; }
+
+function gainXP(n, anchorEl){
+  S.xp += n; S.totalCorrect++;
+  if(anchorEl && !RM){
+    const r = anchorEl.getBoundingClientRect();
+    const chip = document.createElement("div");
+    chip.className = "xpchip"; chip.textContent = "+"+n+" XP";
+    chip.style.left = (r.left + r.width/2 - 24) + "px";
+    chip.style.top = (r.top - 6) + "px";
+    document.body.appendChild(chip);
+    setTimeout(()=>chip.remove(), 1100);
+  }
+  let leveled = false;
+  while(S.xp >= xpNeed(S.lvl)){ S.xp -= xpNeed(S.lvl); S.lvl++; leveled = true; }
+  save();
+  if(leveled){
+    if(S.lvl>=5) unlock("lvl5");
+    setTimeout(()=>showLvlup(), 650);
+  }
+}
+function showLvlup(){
+  $("lvlupRank").textContent = rankFor(S.lvl);
+  $("lvlupLvl").textContent = "POZIOM " + S.lvl + " · NOWA RANGA W JEDNOSTCE";
+  $("lvlup").classList.add("on");
+  pulse("big");
+  if(!RM){
+    const icons = ["✒️","📎","🏅","⭐","📄"];
+    for(let i=0;i<16;i++){
+      const p = document.createElement("div");
+      p.className = "particle"; p.textContent = icons[i%icons.length];
+      p.style.left = (8+Math.random()*84) + "vw";
+      p.style.top = (6+Math.random()*18) + "vh";
+      p.style.animationDelay = (Math.random()*.5)+"s";
+      document.body.appendChild(p); setTimeout(()=>p.remove(), 2200);
+    }
+  }
+}
+function closeLvlup(){ $("lvlup").classList.remove("on"); refreshHome(); }
+
+let toastQ = [], toastBusy = false;
+function unlock(key){
+  if(S.ach[key]) return;
+  S.ach[key] = true; save();
+  const d = ACHDEFS.find(a=>a[0]===key);
+  toastQ.push(d[1]+"  ODZNAKA: "+d[2]);
+  runToast();
+}
+function runToast(){
+  if(toastBusy || !toastQ.length) return;
+  toastBusy = true;
+  const t = $("toast");
+  t.textContent = toastQ.shift();
+  t.classList.add("on");
+  pulse("good");
+  setTimeout(()=>{ t.classList.remove("on"); setTimeout(()=>{ toastBusy=false; runToast(); }, 400); }, 2400);
+}
+
+function stamp(el, ok){
+  el.textContent = ok ? "TRAFNE" : "BŁĄD";
+  el.className = "stamp " + (ok?"ok":"bad");
+  void el.offsetWidth;
+  el.classList.add("show");
+}
+function clearStamp(el){ el.className = "stamp"; el.textContent=""; }
+
+function refreshHome(){
+  $("rankName").textContent = rankFor(S.lvl);
+  $("lvlNum").textContent = S.lvl;
+  $("xpFill").style.width = Math.min(100, S.xp / xpNeed(S.lvl) * 100) + "%";
+  $("xpNums").textContent = S.xp + " / " + xpNeed(S.lvl) + " XP";
+  $("bestAkta").textContent = S.best.akta>=0 ? "REKORD: "+S.best.akta+"/10" : "REKORD: —";
+  $("bestPoligraf").textContent = S.best.poligraf>=0 ? "REKORD: "+S.best.poligraf+" pkt" : "REKORD: —";
+  $("bestPary").textContent = "ZESTAWY: "+S.pairsDone.length+"/5";
+  $("bestEgzamin").textContent = S.exam ? "STATUS: ZDANY ✓" : "STATUS: NIEZDANY";
+  if(S.exam && !$("modeEgzamin").querySelector(".stampmini")){
+    const m = document.createElement("span"); m.className="stampmini"; m.textContent="ZDANY";
+    $("modeEgzamin").appendChild(m);
+  }
+  $("achCount").textContent = Object.keys(S.ach).length + "/" + ACHDEFS.length;
+}
+
+/* ══════════════════ TRYB: AKTA SPRAW + EGZAMIN (ABCD) ══════════════════ */
+let mc = null;
+function buildMcQuestion(src){
+  const order = shuffle([0,1,2,3]);
+  return {q:src.q, o:order.map(i=>src.o[i]), a:order.indexOf(src.a), e:src.e};
+}
+function startAkta(){
+  mc = {mode:"akta", i:0, ok:0, qs:shuffle(MCQ).slice(0,10).map(buildMcQuestion), lives:null, xpSum:0};
+  $("mcTitle").textContent = "AKTA SPRAW";
+  $("mcLives").style.display = "none";
+  setCombo(0); renderMc(); show("scr-mc");
+}
+function startEgzamin(){
+  const tfAsMc = shuffle(TF).slice(0,5).map(t=>{
+    const a = t.t ? 0 : 1;
+    return buildExamTwo(t.s, a, t.e);
+  });
+  const mcs = shuffle(MCQ).slice(0,10).map(buildMcQuestion);
+  mc = {mode:"egzamin", i:0, ok:0, qs:shuffle(mcs.concat(tfAsMc)), lives:3, xpSum:0};
+  $("mcTitle").textContent = "EGZAMIN BIEGŁEGO";
+  $("mcLives").style.display = "inline";
+  drawLives();
+  setCombo(0); renderMc(); show("scr-mc");
+}
+function buildExamTwo(stmt, a, e){
+  return {q:"Oceń twierdzenie: „"+stmt+"”", o:["Prawda","Fałsz"], a:a, e:e, two:true};
+}
+function drawLives(){
+  $("mcLives").textContent = "WIARYGODNOŚĆ: " + "⬤".repeat(mc.lives) + "○".repeat(3-mc.lives);
+}
+function renderMc(){
+  clearStamp($("mcStamp"));
+  const q = mc.qs[mc.i];
+  $("mcMeta").textContent = (mc.mode==="egzamin"?"PYTANIE EGZAMINACYJNE ":"PRZYPADEK ") + (mc.i+1) + "/" + mc.qs.length;
+  $("mcProg").style.width = (mc.i / mc.qs.length * 100) + "%";
+  $("mcQ").textContent = q.q;
+  $("mcExpl").className = "expl"; $("mcExpl").innerHTML = "";
+  $("mcNextRow").className = "nextrow";
+  const box = $("mcOpts"); box.innerHTML = "";
+  const keys = ["A","B","C","D"];
+  q.o.forEach((opt,idx)=>{
+    const b = document.createElement("button");
+    b.className = "opt";
+    b.innerHTML = "<span class='key'>"+keys[idx]+"</span><span>"+opt+"</span>";
+    b.onclick = ()=>mcAnswer(idx, b);
+    box.appendChild(b);
+  });
+}
+function mcAnswer(idx, btn){
+  const q = mc.qs[mc.i];
+  const opts = [...$("mcOpts").children];
+  opts.forEach(o=>o.disabled = true);
+  const ok = idx === q.a;
+  if(ok){
+    btn.classList.add("good");
+    opts.forEach((o,i)=>{ if(i!==q.a) o.classList.add("dim"); });
+    mc.ok++;
+    setCombo(combo+1);
+    if(combo>=5) unlock("combo5");
+    if(combo>=10) unlock("combo10");
+    unlock("first");
+    const xp = (mc.mode==="egzamin"?20:15) + comboBonus();
+    mc.xpSum += xp;
+    gainXP(xp, btn);
+    pulse("good");
+  } else {
+    btn.classList.add("bad");
+    opts[q.a].classList.add("good");
+    opts.forEach((o,i)=>{ if(i!==q.a && i!==idx) o.classList.add("dim"); });
+    setCombo(0);
+    pulse("bad");
+    if(mc.mode==="egzamin"){ mc.lives--; drawLives(); }
+  }
+  stamp($("mcStamp"), ok);
+  $("mcExpl").innerHTML = "<span class='lbl'>Z akt — dlaczego:</span>" + q.e;
+  $("mcExpl").classList.add("on");
+  $("mcNextRow").classList.add("on");
+  if(mc.mode==="egzamin" && mc.lives<=0){
+    $("mcNext").textContent = "ZOBACZ PROTOKÓŁ →";
+  } else {
+    $("mcNext").textContent = (mc.i+1 < mc.qs.length) ? "DALEJ →" : "ZOBACZ PROTOKÓŁ →";
+  }
+}
+function mcNext(){
+  if(mc.mode==="egzamin" && mc.lives<=0) return finishMc(true);
+  mc.i++;
+  if(mc.i >= mc.qs.length) return finishMc(false);
+  renderMc();
+}
+function finishMc(failedOut){
+  $("mcProg").style.width = "100%";
+  const total = mc.qs.length;
+  const acc = Math.round(mc.ok/Math.max(1, failedOut? mc.i+1 : total)*100);
+  if(mc.mode==="akta"){
+    if(mc.ok > (S.best.akta||-1)){ S.best.akta = mc.ok; save(); }
+    if(mc.ok === total) unlock("perfect");
+    showResult({
+      title:"AKTA SPRAW — PROTOKÓŁ", stampTxt: mc.ok>=8?"WZOROWO":(mc.ok>=5?"ZALICZONE":"DO POPRAWY"),
+      stampColor: mc.ok>=8?"var(--green)":(mc.ok>=5?"var(--gold)":"var(--red)"),
+      text: "Trafnie zaklasyfikowano <b>"+mc.ok+" z "+total+"</b> przypadków.",
+      score: mc.ok+"/"+total, acc: acc+"%", xp: mc.xpSum, again: startAkta
+    });
+  } else {
+    const passed = !failedOut && mc.ok >= 13;
+    if(passed){
+      if(!S.exam){ S.exam = true; save(); }
+      unlock("exam");
+      gainXP(150, null);
+      mc.xpSum += 150;
+    }
+    showResult({
+      title:"EGZAMIN BIEGŁEGO — PROTOKÓŁ",
+      stampTxt: passed ? "ZDANY" : "NIEZDANY",
+      stampColor: passed ? "var(--green)" : "var(--red)",
+      text: passed
+        ? "Gratulacje — komisja przyznaje tytuł <b>Biegłego sądowego</b>. (+150 XP premii)"
+        : (failedOut ? "Wiarygodność spadła do zera przy pytaniu "+(mc.i+1)+". Wymagane: maks. 2 błędy w 15 pytaniach." : "Zabrakło trafień — wymagane min. 13/15. Przejrzyj Ściągę i wróć."),
+      score: mc.ok+"/"+total, acc: acc+"%", xp: mc.xpSum, again: startEgzamin
+    });
+    if(passed) pulse("big");
+  }
+}
+
+/* ══════════════════ TRYB: POLIGRAF (P/F na czas) ══════════════════ */
+let tf = null, timerId = null;
+function startPoligraf(){
+  tf = {i:0, ok:0, score:0, qs:shuffle(TF), time:60, xpSum:0, answered:0};
+  setCombo(0);
+  $("tfScore").textContent = "0";
+  renderTf(); show("scr-tf");
+  startTimer();
+}
+function startTimer(){
+  stopTimer();
+  timerId = setInterval(()=>{
+    tf.time -= 0.1;
+    $("tfTimer").style.width = Math.max(0, tf.time/60*100) + "%";
+    if(tf.time <= 0){ stopTimer(); finishTf(); }
+  }, 100);
+}
+function stopTimer(){ if(timerId){ clearInterval(timerId); timerId = null; } }
+function renderTf(){
+  clearStamp($("tfStamp"));
+  if(tf.i >= tf.qs.length) tf.qs = tf.qs.concat(shuffle(TF)); // zapętlenie puli
+  $("tfQ").textContent = tf.qs[tf.i].s;
+  $("tfExpl").className = "expl"; $("tfExpl").innerHTML = "";
+  $("tfNextRow").className = "nextrow";
+  $("tfTrue").disabled = false; $("tfFalse").disabled = false;
+  $("tfTrue").className = "tf t"; $("tfFalse").className = "tf f";
+}
+function tfAnswer(val){
+  const q = tf.qs[tf.i];
+  const ok = val === q.t;
+  tf.answered++;
+  $("tfTrue").disabled = true; $("tfFalse").disabled = true;
+  const pressed = val ? $("tfTrue") : $("tfFalse");
+  stamp($("tfStamp"), ok);
+  if(ok){
+    pressed.classList.add("picked-good");
+    tf.ok++;
+    setCombo(combo+1);
+    if(combo>=5) unlock("combo5");
+    if(combo>=10) unlock("combo10");
+    unlock("first");
+    const pts = 1 + Math.floor(Math.min(combo,10)/3); // mnożnik serii
+    tf.score += pts;
+    $("tfScore").textContent = tf.score;
+    const xp = 10 + comboBonus();
+    tf.xpSum += xp;
+    gainXP(xp, pressed);
+    pulse("good");
+    setTimeout(()=>{ if(timerId){ tf.i++; renderTf(); } }, RM?0:520);
+  } else {
+    pressed.classList.add("picked-bad");
+    setCombo(0);
+    pulse("bad");
+    stopTimer(); // czas staje, czytasz wyjaśnienie
+    $("tfExpl").innerHTML = "<span class='lbl'>Korekta z akt:</span>" + q.e;
+    $("tfExpl").classList.add("on");
+    $("tfNextRow").classList.add("on");
+  }
+}
+function tfNext(){
+  tf.i++;
+  renderTf();
+  if(tf.time > 0) startTimer(); else finishTf();
+}
+function finishTf(){
+  stopTimer();
+  if(tf.score > (S.best.poligraf||-1)){ S.best.poligraf = tf.score; save(); }
+  if(tf.ok >= 10) unlock("poly10");
+  const acc = tf.answered ? Math.round(tf.ok/tf.answered*100) : 0;
+  showResult({
+    title:"POLIGRAF — ODCZYT KOŃCOWY",
+    stampTxt: tf.score>=15?"PRECYZJA":(tf.score>=8?"SPRAWNIE":"KALIBRACJA"),
+    stampColor: tf.score>=15?"var(--green)":(tf.score>=8?"var(--gold)":"var(--red)"),
+    text: "Oceniono <b>"+tf.answered+"</b> twierdzeń, trafnie <b>"+tf.ok+"</b>. Serie odpowiedzi mnożyły punkty.",
+    score: tf.score+" pkt", acc: acc+"%", xp: tf.xpSum, again: startPoligraf
+  });
+}
+
+/* ══════════════════ TRYB: ŁĄCZENIE ŚLADÓW ══════════════════ */
+let pr = null;
+function startPary(){
+  const idx = S.pairsDone.length < 5
+    ? [0,1,2,3,4].find(i=>!S.pairsDone.includes(i))
+    : Math.floor(Math.random()*PAIRSETS.length);
+  pr = {set:idx, left:null, done:0, xpSum:0, errs:0};
+  const set = PAIRSETS[idx];
+  $("pairsTitle").textContent = "ŁĄCZENIE · ZESTAW "+(idx+1)+"/5";
+  $("pairsMeta").textContent = set.t.toUpperCase() + " · DOTKNIJ POJĘCIE, POTEM OPIS";
+  $("pairsProg").style.width = "0%";
+  const L = $("pcolL"), R = $("pcolR");
+  L.innerHTML = ""; R.innerHTML = "";
+  shuffle(set.p.map((p,i)=>({txt:p[0], id:i}))).forEach(it=>{
+    const d = document.createElement("button");
+    d.className = "pitem mono"; d.textContent = it.txt; d.dataset.id = it.id; d.dataset.side="L";
+    d.onclick = ()=>pickPair(d);
+    L.appendChild(d);
+  });
+  shuffle(set.p.map((p,i)=>({txt:p[1], id:i}))).forEach(it=>{
+    const d = document.createElement("button");
+    d.className = "pitem"; d.textContent = it.txt; d.dataset.id = it.id; d.dataset.side="R";
+    d.onclick = ()=>pickPair(d);
+    R.appendChild(d);
+  });
+  setCombo(0); show("scr-pairs");
+}
+function pickPair(el){
+  if(el.classList.contains("done")) return;
+  if(!pr.left){
+    document.querySelectorAll(".pitem.sel").forEach(x=>x.classList.remove("sel"));
+    pr.left = el; el.classList.add("sel"); return;
+  }
+  if(el === pr.left){ el.classList.remove("sel"); pr.left = null; return; }
+  if(el.dataset.side === pr.left.dataset.side){
+    pr.left.classList.remove("sel"); pr.left = el; el.classList.add("sel"); return;
+  }
+  const a = pr.left, b = el;
+  if(a.dataset.id === b.dataset.id){
+    a.classList.remove("sel"); a.classList.add("done"); b.classList.add("done");
+    a.disabled = true; b.disabled = true;
+    pr.done++; pr.left = null;
+    setCombo(combo+1);
+    unlock("first");
+    const xp = 12 + comboBonus();
+    pr.xpSum += xp;
+    gainXP(xp, b);
+    pulse("good");
+    $("pairsProg").style.width = (pr.done/6*100)+"%";
+    if(pr.done === 6) setTimeout(finishPairs, RM?0:450);
+  } else {
+    pr.errs++;
+    a.classList.remove("sel");
+    a.classList.add("err"); b.classList.add("err");
+    setCombo(0); pulse("bad");
+    setTimeout(()=>{ a.classList.remove("err"); b.classList.remove("err"); }, 380);
+    pr.left = null;
+  }
+}
+function finishPairs(){
+  if(!S.pairsDone.includes(pr.set)){ S.pairsDone.push(pr.set); save(); }
+  if(S.pairsDone.length >= 5) unlock("pairs5");
+  const acc = Math.round(6/(6+pr.errs)*100);
+  showResult({
+    title:"ŁĄCZENIE ŚLADÓW — RAPORT",
+    stampTxt: pr.errs===0?"BEZBŁĘDNIE":(pr.errs<=2?"DOBRZE":"UKOŃCZONO"),
+    stampColor: pr.errs===0?"var(--green)":(pr.errs<=2?"var(--gold)":"var(--ink)"),
+    text: "Zestaw „"+PAIRSETS[pr.set].t+"” połączony. Pomyłki: <b>"+pr.errs+"</b>. Ukończone zestawy: <b>"+S.pairsDone.length+"/5</b>.",
+    score: "6/6", acc: acc+"%", xp: pr.xpSum, again: startPary
+  });
+}
+
+/* ══════════════════ WYNIK / ODZNAKI / ŚCIĄGA ══════════════════ */
+function showResult(r){
+  $("resMeta").textContent = r.title;
+  const st = $("resStamp");
+  st.textContent = r.stampTxt; st.style.color = r.stampColor;
+  st.style.animation = "none"; void st.offsetWidth; st.style.animation = "";
+  $("resText").innerHTML = r.text;
+  $("resScore").textContent = r.score;
+  $("resAcc").textContent = r.acc;
+  $("resXp").textContent = "+" + r.xp;
+  $("resAgain").onclick = r.again;
+  refreshHome();
+  show("scr-result");
+}
+function renderAch(){
+  const g = $("achGrid"); g.innerHTML = "";
+  ACHDEFS.forEach(d=>{
+    const got = !!S.ach[d[0]];
+    const el = document.createElement("div");
+    el.className = "ach" + (got?"":" off");
+    el.innerHTML = "<span class='ai'>"+d[1]+"</span><span><span class='at'>"+d[2]+"</span><br><span class='ad'>"+d[3]+"</span></span>";
+    g.appendChild(el);
+  });
+}
+(function buildCheat(){
+  const c = $("cheatList");
+  CHEAT.forEach(sec=>{
+    const d = document.createElement("details");
+    d.className = "note";
+    d.innerHTML = "<summary>"+sec[0]+"</summary><div class='body'>"+sec[1]+"</div>";
+    c.appendChild(d);
+  });
+})();
+
+refreshHome();
+</script>
+</body>
+</html>
